@@ -3,7 +3,6 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import Icon from './icons.jsx';
 import { loginAdmin, requestResetCode, verifyResetCode, setAdminPassword } from './adminAuth.js';
 
-const MAX_TRIES = 5;
 const RESEND_SECS = 30;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const maskEmail = (e) => e.replace(/^(.).*(@.*)$/, '$1•••••$2');
@@ -22,8 +21,7 @@ export default function AdminLogin() {
   const [pw2, setPw2] = useState('');
   const [error, setError] = useState('');
   const [info, setInfo] = useState('');
-  const [exists, setExists] = useState(false); // never shown to the user
-  const [tries, setTries] = useState(0);
+  const [busy, setBusy] = useState(false);
   const [cooldown, setCooldown] = useState(0);
 
   useEffect(() => {
@@ -34,46 +32,61 @@ export default function AdminLogin() {
 
   const go = (v) => { setView(v); setError(''); setInfo(''); };
 
+  // Runs an API call with a loading state; shows the server's message on failure.
+  const run = async (fn) => {
+    setBusy(true); setError('');
+    try { await fn(); } catch (err) { setError(err.message); } finally { setBusy(false); }
+  };
+
   const submitLogin = (e) => {
     e.preventDefault();
     if (!email.trim() || !password) return setError('Please enter your email and password.');
-    if (loginAdmin(email, password)) {
+    run(async () => {
+      await loginAdmin(email, password);
       navigate(location.state?.from?.pathname || '/admin/dashboard', { replace: true });
-    } else setError('Invalid email or password.');
+    });
   };
 
-  // Same response whether or not the account exists (prevents account enumeration).
+  // The server gives the same answer whether or not the account exists (prevents account enumeration).
   const submitEmail = (e) => {
     e.preventDefault();
     if (!EMAIL_RE.test(email.trim())) return setError('Please enter a valid email address.');
-    setExists(requestResetCode(email));
-    setCode(''); setTries(0); setCooldown(RESEND_SECS);
-    go('code');
+    run(async () => {
+      await requestResetCode(email);
+      setCode(''); setCooldown(RESEND_SECS);
+      go('code');
+    });
   };
 
   const resend = () => {
     if (cooldown > 0) return;
-    setExists(requestResetCode(email));
-    setCooldown(RESEND_SECS); setError(''); setInfo('If an account exists, a new code has been sent.');
+    run(async () => {
+      await requestResetCode(email);
+      setCooldown(RESEND_SECS); setInfo('If an account exists, a new code has been sent.');
+    });
   };
 
   const submitCode = (e) => {
     e.preventDefault();
-    if (exists && verifyResetCode(code)) return go('newpw');
-    const n = tries + 1;
-    setTries(n);
-    if (n >= MAX_TRIES) {
-      go('email');
-      return setError('Too many incorrect attempts. Please request a new code.');
-    }
-    setError(`Invalid or expired code. ${MAX_TRIES - n} attempt${MAX_TRIES - n === 1 ? '' : 's'} left.`);
+    run(async () => {
+      try {
+        await verifyResetCode(email, code);
+        go('newpw');
+      } catch (err) {
+        if (/too many/i.test(err.message)) go('email'); // attempts used up: ask for a new code
+        throw err;
+      }
+    });
   };
 
   const submitNewPw = (e) => {
     e.preventDefault();
     if (pw1.length < 8) return setError('Password must be at least 8 characters.');
     if (pw1 !== pw2) return setError('Passwords do not match.');
-    setAdminPassword(pw1); setPassword(''); setPw1(''); setPw2(''); go('done');
+    run(async () => {
+      await setAdminPassword(pw1);
+      setPassword(''); setPw1(''); setPw2(''); go('done');
+    });
   };
 
   const clear = (set) => (e) => { set(e.target.value); setError(''); };
@@ -124,7 +137,7 @@ export default function AdminLogin() {
                 <label className="check"><input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} /> Remember me</label>
                 <button type="button" className="link-btn" onClick={() => go('email')}>Forgot password?</button>
               </div>
-              <button type="submit" className="btn-primary">Sign in</button>
+              <button type="submit" className="btn-primary" disabled={busy}>{busy ? 'Signing in…' : 'Sign in'}</button>
             </form>
           )}
 
@@ -135,7 +148,7 @@ export default function AdminLogin() {
                 <Icon name="mail" size={18} />
                 <input id="remail" type="email" placeholder="admin@gmail.com" autoFocus value={email} onChange={clear(setEmail)} />
               </div>
-              <button type="submit" className="btn-primary">Send verification code</button>
+              <button type="submit" className="btn-primary" disabled={busy}>Send verification code</button>
               <button type="button" className="link-btn back" onClick={() => go('login')}>← Back to sign in</button>
             </form>
           )}
@@ -148,7 +161,7 @@ export default function AdminLogin() {
                 <input id="code" className="code-input" inputMode="numeric" maxLength={6} placeholder="••••••" autoFocus
                   value={code} onChange={(e) => { setCode(e.target.value.replace(/\D/g, '')); setError(''); }} />
               </div>
-              <button type="submit" className="btn-primary" disabled={code.length !== 6}>Verify code</button>
+              <button type="submit" className="btn-primary" disabled={busy || code.length !== 6}>Verify code</button>
               <p className="resend">Didn't get it? <button type="button" className="link-btn" onClick={resend} disabled={cooldown > 0}>{cooldown > 0 ? `Resend in ${cooldown}s` : 'Resend code'}</button></p>
               <button type="button" className="link-btn back" onClick={() => go('email')}>← Use a different email</button>
             </form>
@@ -169,7 +182,7 @@ export default function AdminLogin() {
                 <Icon name="lock" size={18} />
                 <input id="pw2" type={show ? 'text' : 'password'} placeholder="Re-enter new password" value={pw2} onChange={clear(setPw2)} />
               </div>
-              <button type="submit" className="btn-primary">Update password</button>
+              <button type="submit" className="btn-primary" disabled={busy}>Update password</button>
             </form>
           )}
 

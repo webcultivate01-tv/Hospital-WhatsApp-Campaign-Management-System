@@ -8,6 +8,8 @@ app.use(cors());
 app.use(express.json());
 
 app.use('/api/auth', require('./routes/authRoutes'));
+app.use('/api/admins', require('./routes/adminRoutes'));
+app.use('/api/hospitals', require('./routes/hospitalRoutes'));
 
 // Express 5 forwards errors from async handlers here.
 app.use((err, req, res, next) => {

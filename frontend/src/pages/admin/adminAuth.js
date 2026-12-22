@@ -1,53 +1,102 @@
-// Temporary front-end-only admin auth (replace with the backend /auth API later).
+// Admin auth + API client. Talks to the backend (/api/auth, /api/admins); the session token lives in localStorage.
 const KEY = 'hwcms_admin_session';
-const PROFILE_KEY = 'hwcms_admin_profile';
-const PW_KEY = 'hwcms_admin_pw';
-const DEFAULT = { email: 'admin@gmail.com', password: 'admin123', name: 'Tejas Mehar' };
-
-const profile = () => {
-  try { return { name: DEFAULT.name, email: DEFAULT.email, ...JSON.parse(localStorage.getItem(PROFILE_KEY)) }; } catch { return { name: DEFAULT.name, email: DEFAULT.email }; }
-};
-const currentPassword = () => localStorage.getItem(PW_KEY) || DEFAULT.password;
 export const SESSION_DAYS = 7;
-const SESSION_MS = SESSION_DAYS * 24 * 60 * 60 * 1000;
-// Starts a new 7-day session on login; profile edits keep the original expiry.
-const saveSession = (p, expiresAt = Date.now() + SESSION_MS) =>
-  localStorage.setItem(KEY, JSON.stringify({ email: p.email, name: p.name, expiresAt }));
 
-export function loginAdmin(email, password) {
-  const p = profile();
-  if (email.trim().toLowerCase() === p.email.toLowerCase() && password === currentPassword()) {
-    saveSession(p);
-    return true;
-  }
-  return false;
-}
-// Returns the logged-in admin, or null if there is none or the 7-day session has expired.
-export const getAdmin = () => {
+const read = () => { try { return JSON.parse(localStorage.getItem(KEY)); } catch { return null; } };
+const write = (s) => localStorage.setItem(KEY, JSON.stringify(s));
+const notify = () => window.dispatchEvent(new Event('hwcms-admin-updated'));
+
+// ---- low-level request helper ----
+// Resolves with the JSON body; rejects with an Error whose message is safe to show the user.
+export async function api(path, { method = 'GET', body, auth = true } = {}) {
+  const headers = { 'Content-Type': 'application/json' };
+  if (auth) headers.Authorization = `Bearer ${read()?.token ?? ''}`;
+  let res;
   try {
-    const s = JSON.parse(localStorage.getItem(KEY));
-    if (!s) return null;
-    if (!s.expiresAt || s.expiresAt <= Date.now()) { localStorage.removeItem(KEY); return null; }
-    return s;
-  } catch { return null; }
+    res = await fetch(`/api${path}`, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
+  } catch {
+    throw new Error('Cannot reach the server. Please check your connection.');
+  }
+  const data = await res.json().catch(() => ({}));
+  if (res.status === 401 && auth) { // session ended or the account was deactivated/deleted
+    logoutAdmin();
+    window.location.assign('/admin/login');
+  }
+  if (!res.ok) throw new Error(data.message || 'Something went wrong. Please try again.');
+  return data;
+}
+
+// ---- session ----
+// Returns the logged-in admin ({ id, name, email, role, expiresAt, token }), or null if none / expired.
+export const getAdmin = () => {
+  const s = read();
+  if (!s) return null;
+  if (!s.expiresAt || s.expiresAt <= Date.now()) { localStorage.removeItem(KEY); return null; }
+  return s;
 };
 export const sessionExpiresAt = () => getAdmin()?.expiresAt ?? 0;
 export const logoutAdmin = () => localStorage.removeItem(KEY);
 
-// ---- Forgot-password (front-end simulation; swap for backend OTP endpoints later) ----
-const DEMO_CODE = '123456';
-export const adminEmail = () => profile().email;
-export const requestResetCode = (email) => email.trim().toLowerCase() === profile().email.toLowerCase();
-export const verifyResetCode = (code) => code === DEMO_CODE;
-export const setAdminPassword = (pw) => localStorage.setItem(PW_KEY, pw);
+export async function loginAdmin(email, password) {
+  const { token, admin } = await api('/auth/login', { method: 'POST', auth: false, body: { email, password } });
+  write({ token, ...admin, expiresAt: Date.now() + SESSION_DAYS * 24 * 60 * 60 * 1000 });
+}
+
+// Re-checks the session with the server (role / deactivation changes show up immediately).
+export async function refreshAdmin() {
+  const { admin } = await api('/auth/me');
+  write({ ...read(), ...admin });
+  notify();
+}
+
+// ---- forgot password (emailed 6-digit code) ----
+let resetToken = null;
+export const requestResetCode = (email) => api('/auth/forgot-password', { method: 'POST', auth: false, body: { email } });
+export async function verifyResetCode(email, code) {
+  ({ resetToken } = await api('/auth/verify-code', { method: 'POST', auth: false, body: { email, code } }));
+}
+export async function setAdminPassword(newPassword) {
+  await api('/auth/reset-password', { method: 'POST', auth: false, body: { resetToken, newPassword } });
+  resetToken = null;
+}
 
 // ---- My Account ----
-export const getProfile = profile;
-export function updateProfile({ name, email }) {
-  const p = { name: name.trim(), email: email.trim() };
-  localStorage.setItem(PROFILE_KEY, JSON.stringify(p));
-  saveSession(p, sessionExpiresAt() || undefined);
-  window.dispatchEvent(new Event('hwcms-admin-updated'));
-  return p;
+export async function updateProfile({ name, email }) {
+  const { admin } = await api('/auth/me', { method: 'PUT', body: { name, email } });
+  write({ ...read(), ...admin });
+  notify();
+  return admin;
 }
-export const checkPassword = (pw) => pw === currentPassword();
+export async function changePassword(currentPassword, newPassword) {
+  const data = await api('/auth/password', { method: 'PUT', body: { currentPassword, newPassword } });
+  if (data.token) write({ ...read(), token: data.token }); // old token stops working after a password change
+  return data;
+}
+
+// ---- Admin Management (Super Admin only) ----
+export const listAdmins = ({ search = '', role = '', status = '' } = {}) => {
+  const q = new URLSearchParams();
+  if (search) q.set('search', search);
+  if (role) q.set('role', role);
+  if (status) q.set('status', status);
+  return api(`/admins?${q}`).then((d) => d.admins);
+};
+export const createAdmin = (data) => api('/admins', { method: 'POST', body: data }).then((d) => d.admin);
+export const editAdmin = (id, data) => api(`/admins/${id}`, { method: 'PUT', body: data }).then((d) => d.admin);
+export const setAdminActive = (id, isActive) => api(`/admins/${id}/status`, { method: 'PATCH', body: { isActive } }).then((d) => d.admin);
+export const resetAdminPassword = (id, newPassword) => api(`/admins/${id}/password`, { method: 'PUT', body: { newPassword } });
+export const deleteAdmin = (id) => api(`/admins/${id}`, { method: 'DELETE' });
+
+// ---- Hospital Management ----
+export const listHospitals = ({ search = '', status = '', type = '' } = {}) => {
+  const q = new URLSearchParams({ limit: '100' });
+  if (search) q.set('search', search);
+  if (status) q.set('status', status);
+  if (type) q.set('type', type);
+  return api(`/hospitals?${q}`).then((d) => d.hospitals);
+};
+export const createHospital = (data) => api('/hospitals', { method: 'POST', body: data }).then((d) => d.hospital);
+export const editHospital = (id, data) => api(`/hospitals/${id}`, { method: 'PUT', body: data }).then((d) => d.hospital);
+export const setHospitalStatus = (id, status) => api(`/hospitals/${id}/status`, { method: 'PATCH', body: { status } }).then((d) => d.hospital);
+export const setHospitalAdmins = (id, adminIds) => api(`/hospitals/${id}/admins`, { method: 'PUT', body: { adminIds } }).then((d) => d.hospital);
+export const deleteHospital = (id) => api(`/hospitals/${id}`, { method: 'DELETE' });

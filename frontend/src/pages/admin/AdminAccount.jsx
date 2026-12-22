@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import Icon from './icons.jsx';
 import {
-  getProfile, updateProfile, checkPassword, setAdminPassword, requestResetCode, verifyResetCode,
+  getAdmin, updateProfile, changePassword, setAdminPassword, requestResetCode, verifyResetCode,
 } from './adminAuth.js';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -57,17 +57,19 @@ function PwField({ id, label, value, onChange, placeholder, show, toggle }) {
 }
 
 function ProfileCard() {
-  const initial = getProfile();
+  const initial = getAdmin();
   const [name, setName] = useState(initial.name);
   const [email, setEmail] = useState(initial.email);
   const [msg, setMsg] = useState(null);
 
-  const save = (e) => {
+  const save = async (e) => {
     e.preventDefault();
     if (!name.trim()) return setMsg({ text: 'Name is required.' });
     if (!EMAIL_RE.test(email.trim())) return setMsg({ text: 'Please enter a valid email address.' });
-    updateProfile({ name, email });
-    setMsg({ ok: true, text: 'Profile updated successfully.' });
+    try {
+      await updateProfile({ name, email });
+      setMsg({ ok: true, text: 'Profile updated successfully.' });
+    } catch (err) { setMsg({ text: err.message }); }
   };
   const clear = (set) => (e) => { set(e.target.value); setMsg(null); };
 
@@ -100,26 +102,32 @@ function PasswordCard() {
 
   const switchMode = (m) => { setMode(m); setVerified(false); setSent(false); setCur(''); setCode(''); setMsg(null); };
 
-  const sendCode = () => {
-    requestResetCode(getProfile().email); // simulated: backend would email a one-time code
-    setSent(true);
-    setMsg({ ok: true, text: `We've sent a 6-digit verification code to ${maskEmail(getProfile().email)}.` });
+  const myEmail = getAdmin().email;
+  const sendCode = async () => {
+    try {
+      await requestResetCode(myEmail); // the backend emails a one-time code
+      setSent(true);
+      setMsg({ ok: true, text: `We've sent a 6-digit verification code to ${maskEmail(myEmail)}.` });
+    } catch (err) { setMsg({ text: err.message }); }
   };
-  const verify = () => {
-    if (!verifyResetCode(code)) return setMsg({ text: 'Invalid or expired code.' });
-    setVerified(true); setMsg(null);
+  const verify = async () => {
+    try { await verifyResetCode(myEmail, code); setVerified(true); setMsg(null); }
+    catch (err) { setMsg({ text: err.message }); }
   };
 
-  const submit = (e) => {
+  const submit = async (e) => {
     e.preventDefault();
-    if (mode === 'known' && !checkPassword(cur)) return setMsg({ text: 'Current password is incorrect.' });
+    if (mode === 'known' && !cur) return setMsg({ text: 'Please enter your current password.' });
     if (mode === 'forgot' && !verified) return setMsg({ text: 'Please verify your email code first.' });
     if (pw1.length < 8) return setMsg({ text: 'New password must be at least 8 characters.' });
     if (pw1 !== pw2) return setMsg({ text: 'Passwords do not match.' });
     if (mode === 'known' && pw1 === cur) return setMsg({ text: 'New password must be different from the current one.' });
-    setAdminPassword(pw1);
-    switchMode('known'); setPw1(''); setPw2('');
-    setMsg({ ok: true, text: 'Password changed successfully.' });
+    try {
+      if (mode === 'known') await changePassword(cur, pw1);
+      else await setAdminPassword(pw1);
+      switchMode('known'); setPw1(''); setPw2('');
+      setMsg({ ok: true, text: 'Password changed successfully.' });
+    } catch (err) { setMsg({ text: err.message }); }
   };
 
   const showNew = mode === 'known' || verified;
@@ -140,7 +148,7 @@ function PasswordCard() {
       {mode === 'forgot' && !verified && (
         <>
           {!sent ? (
-            <button type="button" className="btn-primary" onClick={sendCode}>Send verification code to {maskEmail(getProfile().email)}</button>
+            <button type="button" className="btn-primary" onClick={sendCode}>Send verification code to {maskEmail(myEmail)}</button>
           ) : (
             <>
               <label htmlFor="acc-code">Verification code</label>

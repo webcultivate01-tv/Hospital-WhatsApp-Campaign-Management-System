@@ -7,15 +7,113 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
-// The admin account (login, My Account, forgot password)
+// super_admin: manages other admins + everything. admin: full access to modules. viewer: read-only.
+enum AdminRole {
+  super_admin
+  admin
+  viewer
+}
+
+// The admin account (login, My Account, forgot password, Admin Management)
 model Admin {
-  id               Int       @id @default(autoincrement())
-  name             String
-  email            String    @unique
-  passwordHash     String
-  resetCodeHash    String?   // hashed 6-digit code sent by email
-  resetCodeExpires DateTime? // code is valid for 10 minutes
-  resetAttempts    Int       @default(0)
-  createdAt        DateTime  @default(now())
-  updatedAt        DateTime  @updatedAt
+  id                Int       @id @default(autoincrement())
+  name              String
+  email             String    @unique
+  passwordHash      String
+  passwordChangedAt DateTime  @default(now()) // login tokens issued before this are rejected
+  resetCodeHash     String? // hashed 6-digit code sent by email
+  resetCodeExpires  DateTime? // code is valid for 10 minutes
+  resetAttempts     Int       @default(0)
+  role              AdminRole @default(admin)
+  isActive          Boolean   @default(true) // false = cannot log in
+  lastLoginAt       DateTime?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  // Who added this admin (null for the seeded first admin, or if that admin was deleted)
+  createdById   Int?
+  createdBy     Admin?  @relation("AdminCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  createdAdmins Admin[] @relation("AdminCreator")
+
+  // Hospitals this admin can work in (super_admin sees all hospitals regardless)
+  hospitalAccess   AdminHospital[]
+  createdHospitals Hospital[]      @relation("HospitalCreator")
+
+  @@index([role, isActive])
+  @@index([createdById])
+}
+
+enum HospitalType {
+  government
+  private
+  trust
+  clinic
+  multi_speciality
+  other
+}
+
+enum HospitalStatus {
+  active
+  inactive
+  suspended
+}
+
+// A hospital managed from the admin panel
+model Hospital {
+  id                 Int          @id @default(autoincrement())
+  name               String
+  code               String       @unique // short unique code, e.g. "CITY-PUNE"
+  type               HospitalType @default(private)
+  registrationNumber String?      @unique // govt / license registration number
+  establishedYear    Int?
+  bedCount           Int?
+  specialities       Json? // e.g. ["Cardiology", "Orthopedics"]
+  description        String?      @db.Text
+  logoUrl            String?
+
+  // Hospital contact
+  email          String  @unique
+  phone          String
+  alternatePhone String?
+  website        String?
+
+  // Address
+  addressLine1 String
+  addressLine2 String?
+  city         String
+  state        String
+  pincode      String
+  country      String  @default("India")
+
+  // Person to contact at the hospital
+  contactPersonName  String?
+  contactPersonPhone String?
+  contactPersonEmail String?
+
+  status    HospitalStatus @default(active)
+  notes     String?        @db.Text // internal notes, not shown to hospital
+  createdAt DateTime       @default(now())
+  updatedAt DateTime       @updatedAt
+
+  createdById Int?
+  createdBy   Admin?          @relation("HospitalCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  admins      AdminHospital[]
+
+  @@index([status])
+  @@index([city, state])
+  @@index([name])
+  @@index([createdById])
+}
+
+// Which admins can open which hospital (many-to-many)
+model AdminHospital {
+  adminId    Int
+  hospitalId Int
+  assignedAt DateTime @default(now())
+
+  admin    Admin    @relation(fields: [adminId], references: [id], onDelete: Cascade)
+  hospital Hospital @relation(fields: [hospitalId], references: [id], onDelete: Cascade)
+
+  @@id([adminId, hospitalId])
+  @@index([hospitalId])
 }

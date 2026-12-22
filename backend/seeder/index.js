@@ -7,8 +7,8 @@ const prisma = require('../config/prisma');
   const email = 'admin@gmail.com';
   await prisma.admin.upsert({
     where: { email },
-    update: {},
-    create: { name: 'Tejas Mehar', email, passwordHash: await bcrypt.hash('admin123', 10) },
+    update: { role: 'super_admin', isActive: true }, // also promotes an admin created before roles existed
+    create: { name: 'Tejas Mehar', email, role: 'super_admin', passwordHash: await bcrypt.hash('admin123', 10) },
   });
   console.log('Admin ready:', email);
   await prisma.$disconnect();
