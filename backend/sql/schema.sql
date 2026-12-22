@@ -1,0 +1,1 @@
+-- Full current schema, kept in sync with sql/migrations

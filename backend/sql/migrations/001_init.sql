@@ -1,0 +1,1 @@
+-- Initial schema: jobs, audit_logs, and shared table conventions (FND)
