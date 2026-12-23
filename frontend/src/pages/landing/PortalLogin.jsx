@@ -48,7 +48,7 @@ export default function PortalLogin({ role, icon }) {
               </button>
             </div>
             <button type="submit" className="btn-primary">Sign in</button>
-            <Link to="/" className="link-btn back" style={{ display: 'block', textAlign: 'center' }}>← Back to login options</Link>
+            <Link to="/" className="link-btn back" style={{ display: 'block', textAlign: 'center' }}>← Back to home</Link>
           </form>
         </div>
         <p className="login-foot">© {new Date().getFullYear()} HWCMS.</p>
