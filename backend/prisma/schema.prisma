@@ -20,14 +20,14 @@ model Admin {
   name              String
   email             String    @unique
   passwordHash      String
-  passwordChangedAt DateTime  @default(now()) // login tokens issued before this are rejected
+  passwordChangedAt DateTime  @default(dbgenerated("(UTC_TIMESTAMP(3))")) // login tokens issued before this are rejected
   resetCodeHash     String? // hashed 6-digit code sent by email
   resetCodeExpires  DateTime? // code is valid for 10 minutes
   resetAttempts     Int       @default(0)
   role              AdminRole @default(admin)
   isActive          Boolean   @default(true) // false = cannot log in
   lastLoginAt       DateTime?
-  createdAt         DateTime  @default(now())
+  createdAt         DateTime  @default(dbgenerated("(UTC_TIMESTAMP(3))"))
   updatedAt         DateTime  @updatedAt
 
   // Who added this admin (null for the seeded first admin, or if that admin was deleted)
@@ -92,7 +92,7 @@ model Hospital {
 
   status    HospitalStatus @default(active)
   notes     String?        @db.Text // internal notes, not shown to hospital
-  createdAt DateTime       @default(now())
+  createdAt DateTime       @default(dbgenerated("(UTC_TIMESTAMP(3))"))
   updatedAt DateTime       @updatedAt
 
   createdById Int?
@@ -109,7 +109,7 @@ model Hospital {
 model AdminHospital {
   adminId    Int
   hospitalId Int
-  assignedAt DateTime @default(now())
+  assignedAt DateTime @default(dbgenerated("(UTC_TIMESTAMP(3))"))
 
   admin    Admin    @relation(fields: [adminId], references: [id], onDelete: Cascade)
   hospital Hospital @relation(fields: [hospitalId], references: [id], onDelete: Cascade)

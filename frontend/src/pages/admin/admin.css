@@ -335,3 +335,18 @@ textarea.wa-input { resize: vertical; min-height: 70px; font-family: inherit; }
 .am-close { position: absolute; top: 16px; right: 16px; display: grid; place-items: center; width: 32px; height: 32px; border: 0; border-radius: 50%; background: #f1f5f9; color: #475569; cursor: pointer; }
 .am-close:hover { background: #e2e8f0; color: #0f172a; }
 .hm-dialog .am-close { display: none; }
+
+/* Hospital detail page + clickable rows */
+.hm-row { cursor: pointer; }
+.hm-row:hover, .hm-row:focus-visible { background: #f6f7fb; outline: none; }
+.hd-back { display: inline-flex; align-items: center; gap: 6px; margin-bottom: 14px; color: var(--indigo); font-weight: 600; font-size: 14px; text-decoration: none; }
+.hd-back:hover { text-decoration: underline; }
+.hd-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px 20px; margin-top: 12px; }
+.hd-item { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.hd-item.full { grid-column: 1 / -1; }
+.hd-item span { font-size: 12px; color: var(--muted); }
+.hd-item b { font-weight: 600; font-size: 14.5px; overflow-wrap: anywhere; }
+.hd-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.hd-foot { margin-top: 24px; padding-top: 14px; border-top: 1px solid var(--line); color: var(--muted); font-size: 13px; }
+@media (max-width: 900px) { .hd-grid { grid-template-columns: 1fr 1fr; } }
+@media (max-width: 560px) { .hd-grid { grid-template-columns: 1fr; } }

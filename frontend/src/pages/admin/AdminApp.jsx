@@ -9,10 +9,12 @@ import AdminAccount from './AdminAccount.jsx';
 import AdminSettings from './AdminSettings.jsx';
 import AdminManagement from './AdminManagement.jsx';
 import HospitalManagement from './HospitalManagement.jsx';
+import HospitalDetail from './HospitalDetail.jsx';
+import NotFound from "../landing/NotFound.jsx";
 
 function RequireAdmin() {
   const location = useLocation();
-  if (!getAdmin()) return <Navigate to="/admin/login" replace state={{ from: location }} />;
+  if (!getAdmin()) return <Navigate to="/admin" replace state={{ from: location }} />;
   return <Outlet />;
 }
 
@@ -25,10 +27,11 @@ function RequireSuperAdmin({ children }) {
 export default function AdminApp() {
   return (
     <Routes>
-      <Route path="login" element={getAdmin() ? <Navigate to="/admin/dashboard" replace /> : <AdminLogin />} />
+      {/* /admin is the login page; once signed in it goes to the dashboard */}
+      <Route index element={getAdmin() ? <Navigate to="/admin/dashboard" replace /> : <AdminLogin />} />
+      <Route path="login" element={<Navigate to="/admin" replace />} />
       <Route element={<RequireAdmin />}>
         <Route element={<AdminLayout />}>
-          <Route index element={<Navigate to="dashboard" replace />} />
           <Route path="dashboard" element={<AdminDashboard />} />
           {NAV.filter((n) => n.path !== 'dashboard' && n.path !== 'settings' && n.path !== 'admin-management' && n.path !== 'hospital-management').map((n) => (
             <Route key={n.path} path={n.path} element={<Placeholder title={n.label} />} />
@@ -36,11 +39,12 @@ export default function AdminApp() {
           <Route path="projects" element={<Placeholder title="Project Management" />} />
           <Route path="admin-management" element={<RequireSuperAdmin><AdminManagement /></RequireSuperAdmin>} />
           <Route path="hospital-management" element={<HospitalManagement />} />
+          <Route path="hospital-management/:id" element={<HospitalDetail />} />
           <Route path="settings" element={<AdminSettings />} />
           <Route path="account" element={<AdminAccount />} />
         </Route>
       </Route>
-      <Route path="*" element={<Navigate to="/admin" replace />} />
+      <Route path="*" element={<NotFound />} />
     </Routes>
   );
 }

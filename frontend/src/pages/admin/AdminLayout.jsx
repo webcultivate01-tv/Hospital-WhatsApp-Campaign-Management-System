@@ -50,7 +50,7 @@ export default function AdminLayout() {
   useEffect(() => { refreshAdmin().catch(() => {}); }, []);
   // Auto-logout when the 7-day session ends (also re-checked when the tab regains focus).
   useEffect(() => {
-    const out = () => { logoutAdmin(); navigate('/admin/login', { replace: true }); };
+    const out = () => { logoutAdmin(); navigate('/admin', { replace: true }); };
     const check = () => { if (!getAdmin()) out(); };
     const ms = Math.min(sessionExpiresAt() - Date.now(), 2 ** 31 - 1); // setTimeout max
     const t = setTimeout(check, Math.max(ms, 0) + 500);
@@ -59,7 +59,7 @@ export default function AdminLayout() {
   }, [navigate]);
   const initials = admin.name.split(' ').map((w) => w[0]).join('').slice(0, 2).toUpperCase();
 
-  const logout = () => { logoutAdmin(); navigate('/admin/login', { replace: true }); };
+  const logout = () => { logoutAdmin(); navigate('/admin', { replace: true }); };
 
   // Mobile drawer: closes on navigation, Escape, or when resized to desktop.
   const [open, setOpen] = useState(false);

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import Icon from './icons.jsx';
 import {
   getAdmin, listAdmins, listHospitals, createHospital, editHospital, setHospitalStatus, setHospitalAdmins, deleteHospital,
@@ -12,7 +13,7 @@ const TYPES = {
 const STATUSES = { active: 'Active', inactive: 'Inactive', suspended: 'Suspended' };
 const BADGE = { active: 'ok', inactive: 'off', suspended: 'warn' };
 const EMPTY = {
-  name: '', code: '', type: 'private', registrationNumber: '', establishedYear: '', bedCount: '', specialities: '', description: '',
+  name: '', type: 'private', registrationNumber: '', establishedYear: '', bedCount: '', specialities: '', description: '',
   email: '', phone: '', alternatePhone: '', website: '',
   addressLine1: '', addressLine2: '', city: '', state: '', pincode: '', country: 'India',
   contactPersonName: '', contactPersonPhone: '', contactPersonEmail: '', status: 'active', notes: '',
@@ -52,7 +53,6 @@ function HospitalForm({ hospital, canAssign, onSaved, onClose }) {
   const submit = async (e) => {
     e.preventDefault();
     if (!f.name.trim()) return setErr('Hospital name is required.');
-    if (!f.code.trim()) return setErr('Hospital code is required.');
     if (!EMAIL_RE.test(f.email.trim())) return setErr('Please enter a valid hospital email.');
     if (!PHONE_RE.test(f.phone.trim())) return setErr('Please enter a valid phone number.');
     if (!f.addressLine1.trim() || !f.city.trim() || !f.state.trim()) return setErr('Address, city and state are required.');
@@ -81,7 +81,8 @@ function HospitalForm({ hospital, canAssign, onSaved, onClose }) {
       <div className="hm-sub" style={{ marginTop: 4 }}>Hospital details</div>
       <div className="hm-grid">
         {field('name', 'Hospital name', { autoFocus: true }, 'full')}
-        {field('code', 'Hospital code', { placeholder: 'e.g. CITY-PUNE' })}
+        <div className="wa-field"><label htmlFor="hm-code">Hospital ID</label>
+          <input id="hm-code" className="wa-input" value={hospital ? hospital.code : ''} placeholder="Generated automatically" disabled readOnly /></div>
         <div className="wa-field"><label htmlFor="hm-type">Type</label>
           <select id="hm-type" className="wa-input" value={f.type} onChange={set('type')}>
             {Object.entries(TYPES).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
@@ -170,6 +171,7 @@ function ConfirmDelete({ hospital, onDone, onClose }) {
 }
 
 export default function HospitalManagement() {
+  const navigate = useNavigate();
   const me = getAdmin();
   const isSuper = me.role === 'super_admin';
   const canWrite = me.role !== 'viewer';
@@ -250,7 +252,9 @@ export default function HospitalManagement() {
                 <tr><td colSpan="7" className="am-empty">{filtered ? 'No hospitals match your filters.' : 'No hospitals yet.'}</td></tr>
               )}
               {hospitals.map((h, i) => (
-                <tr key={h.id} className={h.status === 'active' ? '' : 'off'}>
+                <tr key={h.id} className={'hm-row ' + (h.status === 'active' ? '' : 'off')} tabIndex={0} title="View details"
+                  onClick={() => navigate(`/admin/hospital-management/${h.id}`)}
+                  onKeyDown={(e) => e.key === 'Enter' && e.target === e.currentTarget && navigate(`/admin/hospital-management/${h.id}`)}>
                   <td className="am-no">{i + 1}</td>
                   <td className="am-name"><b>{h.name}</b><span>{h.code}{h.admins.length ? ` · ${h.admins.length} admin${h.admins.length > 1 ? 's' : ''}` : ''}</span></td>
                   <td className="am-name"><b style={{ fontWeight: 500 }}>{h.phone}</b><span>{h.email}</span></td>
@@ -259,7 +263,7 @@ export default function HospitalManagement() {
                   <td><span className={'wa-badge ' + BADGE[h.status]}>{STATUSES[h.status]}</span></td>
                   <td>
                     {canWrite && (
-                      <div className="am-actions">
+                      <div className="am-actions" onClick={(e) => e.stopPropagation()}>
                         <button className="am-icon" aria-label={`Edit ${h.name}`} title="Edit" onClick={() => setModal({ type: 'form', hospital: h })}><Icon name="edit" size={16} /></button>
                         <button className={'am-icon ' + (h.status === 'active' ? 'warn' : 'good')} aria-label={`Toggle status of ${h.name}`}
                           title={h.status === 'active' ? 'Mark inactive' : 'Mark active'} onClick={() => toggle(h)}><Icon name="power" size={16} /></button>

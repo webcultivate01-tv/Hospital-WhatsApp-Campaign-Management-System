@@ -20,7 +20,7 @@ export async function api(path, { method = 'GET', body, auth = true } = {}) {
   const data = await res.json().catch(() => ({}));
   if (res.status === 401 && auth) { // session ended or the account was deactivated/deleted
     logoutAdmin();
-    window.location.assign('/admin/login');
+    window.location.assign('/admin');
   }
   if (!res.ok) throw new Error(data.message || 'Something went wrong. Please try again.');
   return data;
@@ -95,6 +95,7 @@ export const listHospitals = ({ search = '', status = '', type = '' } = {}) => {
   if (type) q.set('type', type);
   return api(`/hospitals?${q}`).then((d) => d.hospitals);
 };
+export const getHospital = (id) => api(`/hospitals/${id}`).then((d) => d.hospital);
 export const createHospital = (data) => api('/hospitals', { method: 'POST', body: data }).then((d) => d.hospital);
 export const editHospital = (id, data) => api(`/hospitals/${id}`, { method: 'PUT', body: data }).then((d) => d.hospital);
 export const setHospitalStatus = (id, status) => api(`/hospitals/${id}/status`, { method: 'PATCH', body: { status } }).then((d) => d.hospital);
